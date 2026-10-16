@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "facet-puzzles"
+version = "0.1.0"
+description = "Generate printable, cuttable and 3D-printable puzzles: any outline, any fill, jigsaw or straight cuts."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Facet Build, LLC" }]
+requires-python = ">=3.10"
+dependencies = ["shapely>=2.0", "cairosvg>=2.7"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+facet-puzzle = "facetpuzzles.cli:main"
+
+[tool.setuptools]
+packages = ["facetpuzzles"]
