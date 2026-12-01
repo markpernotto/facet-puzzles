@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Facet Puzzle Table</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap">
+<style>
+  /* Layout: one-screen app. Thin toolbar on top, the table (SVG) fills the rest. */
+  :root {
+    --bg: #dfe3e6;        /* cool felt-grey table */
+    --panel: #f3f5f6;
+    --fg: #1d2328;
+    --muted: #5d6870;
+    --line: #c3cacf;
+    --accent: #1f6f8b;
+    --snap: #e8b23a;
+    --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif;
+    --body: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1f24; --panel: #242a30; --fg: #e8ecef; --muted: #98a3ab;
+      --line: #3a434a; --accent: #6cc3e0; --snap: #f0c050; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1f24; --panel: #242a30; --fg: #e8ecef; --muted: #98a3ab;
+    --line: #3a434a; --accent: #6cc3e0; --snap: #f0c050; color-scheme: dark;
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 14px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+    padding-block: 8px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  h1 { font: 700 18px/1.1 var(--display); margin: 0; letter-spacing: -0.01em; }
+  .ctl { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  select, button, .filebtn {
+    font: 500 13px var(--body); color: var(--fg); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; cursor: pointer;
+  }
+  .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .filebtn { position: relative; }
+  .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  [hidden] { display: none !important; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .stat { font: 500 13px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+  .stat b { color: var(--fg); }
+  main { flex: 1; min-height: 0; position: relative; }
+  svg#table { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+  svg#table.panning { cursor: grabbing; }
+  .piece { cursor: grab; }
+  .piece.lift { cursor: grabbing; filter: drop-shadow(0 1.2px 1.6px rgba(0,0,0,.45)); }
+  .piece .edge { fill: none; stroke: rgba(0,0,0,.55); stroke-width: .35; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .piece.flash .edge { stroke: var(--snap); stroke-width: 3; }
+  .piece.ghost { display: none; }
+  .piece.set { cursor: default; }
+  .frame { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; opacity: .55; vector-effect: non-scaling-stroke; }
+  /* reference picture: a thumbnail that expands on click */
+  #ref {
+    position: absolute; top: 10px; right: max(10px, env(safe-area-inset-right, 0px)); width: 128px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.18); cursor: zoom-in; transition: width .2s;
+  }
+  #ref.big { width: min(80vw, 70vh); cursor: zoom-out; }
+  #ref svg { display: block; width: 100%; height: auto; }
+  #ref button {
+    position: absolute; top: -8px; left: -8px; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+    line-height: 1; font-size: 13px;
+  }
+  #done {
+    position: absolute; inset: auto 0 0 0; display: flex; justify-content: center; pointer-events: none;
+    padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  }
+  #done span {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 8px 16px; font: 700 15px var(--display); opacity: 0; transform: translateY(8px);
+    transition: opacity .3s, transform .3s;
+  }
+  #done.show span { opacity: 1; transform: none; }
+  .hint { font-size: 12px; color: var(--muted); flex-basis: 100%; }
+  @media (max-width: 520px) { .hint { display: none; } h1 { font-size: 16px; } #ref { width: 84px; } }
+  @media (prefers-reduced-motion: reduce) { #done span, #ref { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Facet Puzzle Table</h1>
+  <label class="ctl">Puzzle <select id="preset"></select></label>
+  <label class="filebtn" title="Use your own photo for the picture">Photo… <input type="file" id="photo" accept="image/*"></label>
+  <button id="photoClear" hidden>Generated art</button>
+  <span class="ctl" id="viewCtl">Viewing as
+    <span class="seg" role="group" aria-label="Viewing as">
+      <button id="viewS" aria-pressed="false" title="Everything visible, every piece yours">Solo</button>
+      <button id="viewA" aria-pressed="true">Partner A</button>
+      <button id="viewB" aria-pressed="false">Partner B</button>
+    </span>
+  </span>
+  <label class="ctl"><input type="checkbox" id="rot" checked> Rotation</label>
+  <span class="seg" role="group" aria-label="Zoom">
+    <button id="zoomOut" title="Zoom out">−</button>
+    <button id="zoomFit" title="Fit to screen">Fit</button>
+    <button id="zoomIn" title="Zoom in">+</button>
+  </span>
+  <button id="clear" title="Move loose pieces out of the frame">Clear middle</button>
+  <button id="scramble">Scramble</button>
+  <button id="refShow" hidden>Picture</button>
+  <span class="stat"><b id="joins">0</b> / <span id="need">0</span> placed</span>
+  <span class="hint">Drag to move. Turn a piece: tap it (shift-tap or right-click the other way), twist with two fingers, scroll while dragging, or shift-scroll over it. Drag empty table to pan, wheel or pinch to zoom. Edge pieces snap to the frame, the rest onto the assembly.<span id="hintCoop"> Loose pieces are private; the assembly is shared.</span></span>
+</header>
+<main>
+  <svg id="table" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="ref" title="Click to enlarge"><svg id="refsvg" xmlns="http://www.w3.org/2000/svg"></svg><button id="refHide" title="Hide picture">×</button></div>
+  <div id="done"><span id="doneMsg">Solved. Nice work, both of you.</span></div>
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+(function () {
+  // demo build (scripts/build_table.py --demo): solo only, the partner preview is hidden
+  const DEMO = __DEMO__;
+  if (DEMO) {
+    document.getElementById('viewCtl').hidden = true;
+    document.getElementById('hintCoop').hidden = true;
+    document.getElementById('doneMsg').textContent = 'Solved. Nice work.';
+  }
+  const PUZZLES = JSON.parse(document.getElementById('data').textContent);
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('table');
+  const sel = document.getElementById('preset');
+  const rotBox = document.getElementById('rot');
+  const joinsEl = document.getElementById('joins'), needEl = document.getElementById('need');
+  const doneEl = document.getElementById('done');
+  const ref = document.getElementById('ref'), refsvg = document.getElementById('refsvg');
+  const STEP = { grid: 90, triangles: 60, hexagons: 60, rings: 30, shards: 30 };
+  const ANG = 10;  // degrees of orientation slack when snapping
+
+  PUZZLES.forEach((p, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = `${p.name} · ${p.label}`; sel.appendChild(o);
+  });
+
+  // st[i] = {x, y, a}: world = rotate(a) · p + (x, y), p in puzzle coordinates
+  // view: -1 solo (everything visible), 0 partner A, 1 partner B
+  let P, st, group, groups, owner, anchored, view = DEMO ? -1 : 0, tol, nodes, lcg, step, fit, vb, last = null;
+  let drag = null, pan = null, pinch = null, twist = null, gest = null, photo = null, snapTimer = null;
+  const pointers = new Map(), artCache = {};
+
+  function rand() { lcg = (lcg * 1664525 + 1013904223) >>> 0; return lcg / 4294967296; }
+  const norm = a => ((a % 360) + 360) % 360;
+  const angDiff = (a, b) => { const d = Math.abs(norm(a - b)); return Math.min(d, 360 - d); };
+  function worldOf(i, px, py) {
+    const s = st[i], r = s.a * Math.PI / 180;
+    return { x: s.x + px * Math.cos(r) - py * Math.sin(r), y: s.y + px * Math.sin(r) + py * Math.cos(r) };
+  }
+  const pieceCentre = i => worldOf(i, P.pieces[i].cx, P.pieces[i].cy);
+  function centre(members) {
+    const cs = members.map(pieceCentre);
+    return { x: cs.reduce((s, c) => s + c.x, 0) / cs.length, y: cs.reduce((s, c) => s + c.y, 0) / cs.length };
+  }
+  function rotateGroup(members, delta, c) {
+    const r = delta * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+    members.forEach(k => {
+      const s = st[k], dx = s.x - c.x, dy = s.y - c.y;
+      st[k] = { x: c.x + dx * cs - dy * sn, y: c.y + dx * sn + dy * cs, a: norm(s.a + delta) };
+    });
+    members.forEach(place);
+  }
+  function moveGroup(members, dx, dy) { members.forEach(k => { st[k] = { ...st[k], x: st[k].x + dx, y: st[k].y + dy }; place(k); }); }
+
+  // ----- artwork: rasterise the generated SVG once per puzzle, or use the photo
+  function rasterise(svgText, cb) {
+    const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      c.getContext('2d').drawImage(img, 0, 0);
+      URL.revokeObjectURL(url); cb(c.toDataURL('image/jpeg', 0.9));
+    };
+    img.src = url;
+  }
+  function setArt(href) {
+    for (const el of document.querySelectorAll('image.art')) el.setAttribute('href', href);
+  }
+  function applyArt(idx) {
+    if (photo) { setArt(photo); return; }
+    if (artCache[idx]) { setArt(artCache[idx]); return; }
+    rasterise(PUZZLES[idx].art, url => { artCache[idx] = url; if (+sel.value === idx && !photo) setArt(url); });
+  }
+
+  function load(idx, saved) {
+    P = PUZZLES[idx]; sel.value = idx;
+    const n = P.pieces.length;
+    const [x0, y0, x1, y1] = P.bbox, w = x1 - x0, h = y1 - y0;
+    const m = 0.55 * Math.max(w, h) * Math.max(1, Math.sqrt(n / 120));  // more table for more pieces
+    fit = { x: x0 - m, y: y0 - m * 0.6, w: w + 2 * m, h: h + 1.2 * m };
+    step = STEP[P.fill] || 90;
+    tol = 0.18 * Math.sqrt(w * h / n);
+    // stable half-and-half split per puzzle, so neighbours often share an owner
+    lcg = (idx * 7919 + 17) >>> 0;
+    const order = P.pieces.map((_, i) => i).sort(() => rand() - 0.5);
+    owner = P.pieces.map(() => 1);
+    order.slice(0, Math.ceil(n / 2)).forEach(i => owner[i] = 0);
+    if (saved) { st = saved.st; group = saved.group; anchored = saved.anchored; view = saved.view; rotBox.checked = saved.rot; vb = saved.vb || { ...fit }; photo = saved.photo || null; }
+    else {
+      vb = { ...fit };
+      anchored = P.pieces.map(() => false);
+      lcg = (Date.now() ^ (idx * 7919)) >>> 0;
+      st = P.pieces.map(p => {
+        let x, y;
+        do { x = fit.x + rand() * fit.w - p.cx; y = fit.y + rand() * fit.h - p.cy; }
+        while (Math.abs(x + p.cx - (x0 + x1) / 2) < w * 0.5 && Math.abs(y + p.cy - (y0 + y1) / 2) < h * 0.5 && rand() < 0.7);
+        const a = rotBox.checked ? step * Math.floor(rand() * (360 / step)) : 0;
+        return { x, y, a };
+      });
+      group = P.pieces.map((_, i) => i);
+    }
+    rebuildGroups();
+    const artImg = `<image class="art" x="${x0}" y="${y0}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" href=""/>`;
+    svg.innerHTML = '';
+    const defs = document.createElementNS(NS, 'defs');
+    defs.innerHTML = `<g id="art">${artImg}</g>` + P.pieces.map((p, i) =>
+      `<clipPath id="c${i}"><path d="${p.d}"/></clipPath>`).join('');
+    svg.appendChild(defs);
+    const frame = document.createElementNS(NS, 'path');
+    frame.setAttribute('class', 'frame'); frame.setAttribute('d', P.frame);
+    svg.appendChild(frame);
+    nodes = P.pieces.map((p, i) => {
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('class', 'piece'); g.dataset.i = i;
+      g.innerHTML = `<g clip-path="url(#c${i})"><use href="#art"/></g><path class="edge" d="${p.d}"/>`;
+      svg.appendChild(g); return g;
+    });
+    refsvg.setAttribute('viewBox', `${x0} ${y0} ${w} ${h}`);
+    refsvg.innerHTML = `<clipPath id="refclip"><path d="${P.frame}"/></clipPath><g clip-path="url(#refclip)">${artImg}</g>`;
+    applyArt(idx);
+    document.getElementById('photoClear').hidden = !photo;
+    needEl.textContent = n; last = null;
+    applyVB(); setView(view); render(); doneEl.classList.remove('show');
+  }
+
+  function rebuildGroups() {
+    groups = new Map();
+    group.forEach((gid, i) => { if (!groups.has(gid)) groups.set(gid, []); groups.get(gid).push(i); });
+  }
+  function place(i) { nodes[i].setAttribute('transform', `translate(${st[i].x} ${st[i].y}) rotate(${st[i].a})`); }
+  function render() {
+    nodes.forEach((g, i) => {
+      place(i);
+      g.classList.toggle('ghost', view >= 0 && !anchored[i] && owner[i] !== view);
+      g.classList.toggle('set', anchored[i]);
+    });
+    joinsEl.textContent = anchored.filter(Boolean).length;
+  }
+  function setView(v) {
+    view = v;
+    document.getElementById('viewS').setAttribute('aria-pressed', v === -1);
+    document.getElementById('viewA').setAttribute('aria-pressed', v === 0);
+    document.getElementById('viewB').setAttribute('aria-pressed', v === 1);
+    if (nodes) render();
+  }
+  function loosePiece(el) {  // the piece element under the pointer, if it can be handled now
+    const g = el && el.closest ? el.closest('.piece') : null;
+    if (!g || g.classList.contains('ghost') || anchored[+g.dataset.i]) return null;
+    return g;
+  }
+
+  // ----- view: pan and zoom through the viewBox
+  function applyVB() { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+  function zoomAt(f, p) {
+    f = Math.max(fit.w / 40 / vb.w, Math.min(fit.w * 3 / vb.w, f));
+    vb = { x: p.x - (p.x - vb.x) * f, y: p.y - (p.y - vb.y) * f, w: vb.w * f, h: vb.h * f };
+    applyVB();
+  }
+  function toSvg(x, y) {
+    const pt = svg.createSVGPoint(); pt.x = x; pt.y = y;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  document.getElementById('zoomIn').addEventListener('click', () => zoomAt(0.8, { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 }));
+  document.getElementById('zoomOut').addEventListener('click', () => zoomAt(1.25, { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 }));
+  document.getElementById('zoomFit').addEventListener('click', () => { vb = { ...fit }; applyVB(); });
+
+  // wheel: rotate the piece being dragged, shift-rotate a hovered piece, otherwise zoom
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const d = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 8 : 0.25);
+    if (drag) {
+      rotateGroup(drag.members, d, pieceCentre(drag.i));
+      drag.orig = drag.members.map(k => ({ ...st[k] })); drag.start = toSvg(e.clientX, e.clientY); drag.moved = true;
+      return;
+    }
+    const g = e.shiftKey && loosePiece(e.target);
+    if (g) {
+      const i = +g.dataset.i, members = groups.get(group[i]);
+      rotateGroup(members, d, pieceCentre(i)); last = members;
+      clearTimeout(snapTimer); snapTimer = setTimeout(() => trySnap(members), 250);
+      return;
+    }
+    zoomAt(Math.exp(e.deltaY * 0.0015), toSvg(e.clientX, e.clientY));
+  }, { passive: false });
+
+  // Safari trackpad rotate gesture (two-finger twist on a Mac trackpad)
+  svg.addEventListener('gesturestart', e => {
+    e.preventDefault();
+    const g = pointers.size < 2 && loosePiece(e.target);
+    gest = g ? { i: +g.dataset.i, members: groups.get(group[+g.dataset.i]), rot: 0 } : null;
+  });
+  svg.addEventListener('gesturechange', e => {
+    e.preventDefault(); if (!gest) return;
+    rotateGroup(gest.members, e.rotation - gest.rot, pieceCentre(gest.i)); gest.rot = e.rotation;
+  });
+  svg.addEventListener('gestureend', e => { e.preventDefault(); if (gest) trySnap(gest.members); gest = null; });
+
+  // ----- pointer handling: drag a piece, tap to rotate, two-finger twist, pan the table, pinch to zoom
+  svg.addEventListener('contextmenu', e => e.preventDefault());
+  const vecOf = () => { const [a, b] = [...pointers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+  svg.addEventListener('pointerdown', e => {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    svg.setPointerCapture(e.pointerId); e.preventDefault();
+    if (pointers.size === 2) {  // second finger: twist the held piece, or pinch the table
+      const v = vecOf();
+      if (drag) { twist = { members: drag.members, ang: v.ang, mid: toSvg(v.mx, v.my) }; drag = null; }
+      else { pan = null; pinch = { d: v.d, mid: toSvg(v.mx, v.my) }; }
+      return;
+    }
+    if (pointers.size > 2) return;
+    const g = loosePiece(e.target);
+    const p = toSvg(e.clientX, e.clientY);
+    if (g) {
+      const i = +g.dataset.i, members = groups.get(group[i]);
+      drag = { i, members, start: p, client: { x: e.clientX, y: e.clientY }, orig: members.map(k => ({ ...st[k] })), moved: false, button: e.button, shift: e.shiftKey };
+      members.forEach(k => { svg.appendChild(nodes[k]); nodes[k].classList.add('lift'); });
+      last = members;
+    } else if (!e.target.closest('.piece') || !e.target.closest('.piece').classList.contains('ghost')) {
+      pan = { client: { x: e.clientX, y: e.clientY }, vb0: { ...vb } };
+      svg.classList.add('panning');
+    }
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2 && (twist || pinch)) {
+      const v = vecOf(), mid = toSvg(v.mx, v.my);
+      if (twist) {
+        rotateGroup(twist.members, v.ang - twist.ang, twist.mid);
+        moveGroup(twist.members, mid.x - twist.mid.x, mid.y - twist.mid.y);
+        twist.ang = v.ang; twist.mid = mid;
+      } else {
+        vb.x += pinch.mid.x - mid.x; vb.y += pinch.mid.y - mid.y; applyVB();
+        zoomAt(pinch.d / v.d, toSvg(v.mx, v.my));
+        pinch.d = v.d; pinch.mid = toSvg(v.mx, v.my);
+      }
+      return;
+    }
+    if (drag) {
+      const p = toSvg(e.clientX, e.clientY), dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+      if (Math.hypot(e.clientX - drag.client.x, e.clientY - drag.client.y) > 5) drag.moved = true;
+      drag.members.forEach((k, j) => { st[k] = { ...drag.orig[j], x: drag.orig[j].x + dx, y: drag.orig[j].y + dy }; place(k); });
+    } else if (pan) {
+      const k = vb.w / svg.clientWidth;
+      vb.x = pan.vb0.x - (e.clientX - pan.client.x) * k; vb.y = pan.vb0.y - (e.clientY - pan.client.y) * k;
+      applyVB();
+    }
+  });
+  function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (twist) { if (pointers.size < 2) { twist.members.forEach(k => nodes[k].classList.remove('lift')); trySnap(twist.members); twist = null; } return; }
+    if (pinch) { if (pointers.size < 2) pinch = null; return; }
+    if (drag) {
+      drag.members.forEach(k => nodes[k].classList.remove('lift'));
+      if (!drag.moved && rotBox.checked) {
+        const ccw = drag.shift || drag.button === 2;
+        rotateGroup(drag.members, ccw ? -step : step, pieceCentre(drag.i));
+      }
+      trySnap(drag.members); drag = null;
+    }
+    pan = null; svg.classList.remove('panning');
+  }
+  svg.addEventListener('pointerup', endPointer);
+  svg.addEventListener('pointercancel', endPointer);
+  document.addEventListener('keydown', e => {
+    if (e.key.toLowerCase() !== 'r' || !last || !rotBox.checked || anchored[last[0]]) return;
+    rotateGroup(last, e.shiftKey ? -step : step, centre(last)); trySnap(last);
+  });
+
+  // ----- snapping
+  // A loose group fits in two ways: an edge piece lands on the frame (its true
+  // position, unrotated), or any piece meets a visible neighbour with nearly the same
+  // orientation. Pieces are in puzzle coordinates, so "fits" means the transforms agree.
+  function trySnap(members) {
+    const gid = group[members[0]];
+    if (anchored[members[0]]) return;
+    let hit = null;
+    for (const k of members) {
+      if (P.pieces[k].edge && angDiff(st[k].a, 0) < ANG && Math.hypot(st[k].x, st[k].y) < tol) { hit = { anchor: true }; break; }
+    }
+    if (!hit) for (const [a, b] of P.neighbors) {
+      const inA = group[a] === gid, inB = group[b] === gid;
+      if (inA === inB) continue;
+      const mine = inA ? a : b, other = inA ? b : a;
+      if (nodes[other].classList.contains('ghost')) continue;  // can't fit what you can't see
+      if (angDiff(st[mine].a, st[other].a) >= ANG) continue;
+      const dx = st[other].x - st[mine].x, dy = st[other].y - st[mine].y;
+      if (Math.hypot(dx, dy) < tol) { hit = { other, dx, dy, anchor: anchored[other] }; break; }
+    }
+    if (!hit) return;
+    const target = hit.other === undefined ? gid : group[hit.other];
+    members.forEach(k => {
+      st[k] = hit.anchor ? { x: 0, y: 0, a: 0 } : { x: st[k].x + hit.dx, y: st[k].y + hit.dy, a: st[hit.other].a };
+      group[k] = target; anchored[k] = hit.anchor;
+    });
+    rebuildGroups();
+    const merged = hit.anchor ? P.pieces.map((_, i) => i).filter(i => anchored[i]) : groups.get(target);
+    merged.forEach(k => nodes[k].classList.add('flash'));
+    setTimeout(() => merged.forEach(k => nodes[k].classList.remove('flash')), 350);
+    click();
+    render();
+    if (anchored.every(Boolean)) doneEl.classList.add('show');
+  }
+
+  // ----- clear the middle: loose groups sitting over the frame move to the margins
+  function clearMiddle() {
+    const [x0, y0, x1, y1] = P.bbox, pad = tol * 2;
+    lcg = (Date.now() >>> 0);
+    for (const members of groups.values()) {
+      if (anchored[members[0]]) continue;
+      const c = centre(members);
+      if (c.x < x0 - pad || c.x > x1 + pad || c.y < y0 - pad || c.y > y1 + pad) continue;
+      const side = Math.floor(rand() * 4), inset = tol * 3;
+      const t = side === 0 ? { x: fit.x + inset + rand() * (x0 - pad - fit.x - 2 * inset), y: fit.y + inset + rand() * (fit.h - 2 * inset) }
+        : side === 1 ? { x: x1 + pad + inset + rand() * (fit.x + fit.w - x1 - pad - 2 * inset), y: fit.y + inset + rand() * (fit.h - 2 * inset) }
+        : side === 2 ? { x: fit.x + inset + rand() * (fit.w - 2 * inset), y: fit.y + inset + rand() * (y0 - pad - fit.y - 2 * inset) }
+        : { x: fit.x + inset + rand() * (fit.w - 2 * inset), y: y1 + pad + inset + rand() * (fit.y + fit.h - y1 - pad - 2 * inset) };
+      moveGroup(members, t.x - c.x, t.y - c.y);
+    }
+    render();
+  }
+
+  // ----- a small wooden click on snap
+  let actx = null;
+  function click() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'triangle'; o.frequency.value = 520;
+      g.gain.setValueAtTime(0.25, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.08);
+      o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.09);
+    } catch (e) { /* no audio, no problem */ }
+  }
+
+  // ----- controls
+  sel.addEventListener('change', () => load(+sel.value));
+  document.getElementById('scramble').addEventListener('click', () => load(+sel.value));
+  document.getElementById('clear').addEventListener('click', clearMiddle);
+  document.getElementById('viewS').addEventListener('click', () => setView(-1));
+  document.getElementById('viewA').addEventListener('click', () => setView(0));
+  document.getElementById('viewB').addEventListener('click', () => setView(1));
+  rotBox.addEventListener('change', () => {
+    if (!rotBox.checked) {  // straighten every loose group in place
+      for (const members of groups.values()) if (!anchored[members[0]]) rotateGroup(members, -st[members[0]].a, centre(members));
+      render();
+    }
+  });
+  document.getElementById('photo').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { photo = r.result; setArt(photo); document.getElementById('photoClear').hidden = false; };
+    r.readAsDataURL(f);
+  });
+  document.getElementById('photoClear').addEventListener('click', () => {
+    photo = null; document.getElementById('photoClear').hidden = true; document.getElementById('photo').value = ''; applyArt(+sel.value);
+  });
+  ref.addEventListener('click', e => { if (e.target.id !== 'refHide') ref.classList.toggle('big'); });
+  document.getElementById('refHide').addEventListener('click', () => { ref.hidden = true; document.getElementById('refShow').hidden = false; });
+  document.getElementById('refShow').addEventListener('click', () => { ref.hidden = false; ref.classList.remove('big'); document.getElementById('refShow').hidden = true; });
+
+  // keep state across reloads when hosted somewhere that offers it; harmless elsewhere
+  window.claude?.hot?.snapshot?.(() => ({ preset: +sel.value, st, group, anchored, view, rot: rotBox.checked, vb, photo }));
+  function start(d) {
+    if (d && d.st && d.anchored && PUZZLES[d.preset] && d.st.length === PUZZLES[d.preset].pieces.length) load(d.preset, d);
+    else load(0);
+  }
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
+</body>
+</html>

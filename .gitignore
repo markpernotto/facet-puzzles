@@ -3,3 +3,6 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 *.stl
+.venv/
+web/table.html
+CLAUDE.md

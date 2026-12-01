@@ -2,6 +2,8 @@
 
 Generate puzzles you can print, cut, or 3D print. Pick an outline, pick what the pieces are cut from, pick straight or jigsaw for the edge and for the cuts, pick a piece count. Same seed + same settings = same puzzle, every time.
 
+**[Play the demo in your browser →](https://markpernotto.github.io/facet-puzzles/)** Five small puzzles, drag-and-snap, works on phones.
+
 ![gallery](docs/gallery.png)
 
 ## The four knobs
@@ -47,6 +49,22 @@ For each puzzle, in `out/`:
 - `*.scad` — OpenSCAD model. `part = "pieces"` prints the whole set in place with a small gap (`gap`, default 0.15 mm); `part = "tray"` prints a tray whose cavity follows the outline, tabs included. With a jigsaw edge, the tray is what makes the tabbed perimeter actually lock the puzzle together.
 
 ![tray](docs/tray-3d.png)
+
+## Play on screen
+
+`web/` holds a drag-and-snap puzzle table: one HTML file, no server. Pieces snap to the frame and to each other; turn them by tapping, with a two-finger twist, or by scrolling while dragging; pan and zoom like a map; drop in your own photo.
+
+```bash
+pip install -e .
+python scripts/build_table.py --open    # all puzzles, including 300/500/1000 pieces
+python scripts/build_table.py --demo    # the small solo demo -> docs/index.html (what's online)
+```
+
+Edit `PRESETS` in `scripts/build_table.py` to bake in different puzzles.
+
+### Where this is going
+
+A shared puzzle for two people on two phones. Each partner's loose pieces are private, and a piece only appears to the other person once it's fitted into the shared picture. Edge pieces always snap to the frame, so nobody can get stuck waiting. The local build (`--open`, not the online demo) has a one-screen preview of this: switch "Viewing as" between Partner A and Partner B.
 
 ## How it works
 
