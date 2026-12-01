@@ -67,17 +67,24 @@
   .piece.ghost { display: none; }
   .piece.set { cursor: default; }
   .frame { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; opacity: .55; vector-effect: non-scaling-stroke; }
-  /* reference picture: a thumbnail that expands on click */
+  /* reference picture: a thumbnail you can drag around; + / − in its corner resizes it */
   #ref {
     position: absolute; top: 10px; right: max(10px, env(safe-area-inset-right, 0px)); width: 128px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px;
-    box-shadow: 0 2px 8px rgba(0,0,0,.18); cursor: zoom-in; transition: width .2s;
+    box-shadow: 0 2px 8px rgba(0,0,0,.18); cursor: grab; transition: width .2s;
+    touch-action: none; user-select: none;
   }
-  #ref.big { width: min(80vw, 70vh); cursor: zoom-out; }
+  #ref.moving { cursor: grabbing; transition: none; }
+  #ref.big { width: min(80vw, 70vh); }
   #ref svg { display: block; width: 100%; height: auto; }
   #ref button {
     position: absolute; top: -8px; left: -8px; width: 22px; height: 22px; padding: 0; border-radius: 50%;
-    line-height: 1; font-size: 13px;
+    line-height: 1; font-size: 13px; cursor: pointer;
+  }
+  #ref #refSize { left: auto; right: -8px; font-size: 16px; }
+  @media (pointer: coarse) {  /* fingers need bigger corner buttons */
+    #ref button { width: 32px; height: 32px; top: -12px; left: -12px; font-size: 17px; }
+    #ref #refSize { left: auto; right: -12px; font-size: 21px; }
   }
   #done {
     position: absolute; inset: auto 0 0 0; display: flex; justify-content: center; pointer-events: none;
@@ -99,7 +106,7 @@
   <h1>Facet Puzzle Table</h1>
   <label class="ctl">Puzzle <select id="preset"></select></label>
   <label class="filebtn" title="Use your own photo for the picture">Photo… <input type="file" id="photo" accept="image/*"></label>
-  <button id="photoClear" hidden>Generated art</button>
+  <button id="photoClear" hidden>Piece colours</button>
   <span class="ctl" id="viewCtl">Viewing as
     <span class="seg" role="group" aria-label="Viewing as">
       <button id="viewS" aria-pressed="false" title="Everything visible, every piece yours">Solo</button>
@@ -121,7 +128,7 @@
 </header>
 <main>
   <svg id="table" xmlns="http://www.w3.org/2000/svg"></svg>
-  <div id="ref" title="Click to enlarge"><svg id="refsvg" xmlns="http://www.w3.org/2000/svg"></svg><button id="refHide" title="Hide picture">×</button></div>
+  <div id="ref" title="Drag to move"><svg id="refsvg" xmlns="http://www.w3.org/2000/svg"></svg><button id="refHide" title="Hide picture" aria-label="Hide picture">×</button><button id="refSize" title="Enlarge picture" aria-label="Enlarge picture">+</button></div>
   <div id="done"><span id="doneMsg">Solved. Nice work, both of you.</span></div>
 </main>
 
@@ -179,7 +186,14 @@
   }
   function moveGroup(members, dx, dy) { members.forEach(k => { st[k] = { ...st[k], x: st[k].x + dx, y: st[k].y + dy }; place(k); }); }
 
-  // ----- artwork: rasterise the generated SVG once per puzzle, or use the photo
+  // ----- artwork: the gallery look (each piece its own colour, dark outlines), rasterised
+  // once per puzzle, or the player's photo. Each piece is clipped from this picture.
+  function artSvg(P) {
+    const [x0, y0, x1, y1] = P.bbox, w = x1 - x0, h = y1 - y0;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${Math.round(w * 10)}" height="${Math.round(h * 10)}">`
+      + P.pieces.map(p => `<path d="${p.d}" fill="${p.colour}" stroke="#222" stroke-width="0.8" stroke-linejoin="round"/>`).join('')
+      + '</svg>';
+  }
   function rasterise(svgText, cb) {
     const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
     const img = new Image();
@@ -196,7 +210,7 @@
   function applyArt(idx) {
     if (photo) { setArt(photo); return; }
     if (artCache[idx]) { setArt(artCache[idx]); return; }
-    rasterise(PUZZLES[idx].art, url => { artCache[idx] = url; if (+sel.value === idx && !photo) setArt(url); });
+    rasterise(artSvg(PUZZLES[idx]), url => { artCache[idx] = url; if (+sel.value === idx && !photo) setArt(url); });
   }
 
   function load(idx, saved) {
@@ -461,7 +475,11 @@
   }
 
   // ----- controls
-  sel.addEventListener('change', () => load(+sel.value));
+  // ?puzzle=<slug> opens one puzzle directly (the README links use this); keep the URL in step
+  function remember(idx) {
+    try { const u = new URL(location.href); u.searchParams.set('puzzle', PUZZLES[idx].slug); history.replaceState(null, '', u); } catch (e) {}
+  }
+  sel.addEventListener('change', () => { load(+sel.value); remember(+sel.value); });
   document.getElementById('scramble').addEventListener('click', () => load(+sel.value));
   document.getElementById('clear').addEventListener('click', clearMiddle);
   document.getElementById('viewS').addEventListener('click', () => setView(-1));
@@ -482,15 +500,55 @@
   document.getElementById('photoClear').addEventListener('click', () => {
     photo = null; document.getElementById('photoClear').hidden = true; document.getElementById('photo').value = ''; applyArt(+sel.value);
   });
-  ref.addEventListener('click', e => { if (e.target.id !== 'refHide') ref.classList.toggle('big'); });
+  // the reference picture: drag moves it anywhere in the window, + / − in its corner resizes it
+  let refDrag = null, refMoved = false;
+  function refClamp() {  // keep it fully inside the table area
+    if (!ref.style.left) return;
+    const box = ref.offsetParent.getBoundingClientRect(), r = ref.getBoundingClientRect();
+    ref.style.left = Math.max(0, Math.min(box.width - r.width, parseFloat(ref.style.left))) + 'px';
+    ref.style.top = Math.max(0, Math.min(box.height - r.height, parseFloat(ref.style.top))) + 'px';
+  }
+  ref.addEventListener('pointerdown', e => {
+    if (e.target.closest('button') || e.button > 0) return;
+    const box = ref.offsetParent.getBoundingClientRect(), r = ref.getBoundingClientRect();
+    refDrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: r.left - box.left, y: r.top - box.top };
+    refMoved = false;
+    try { ref.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  ref.addEventListener('pointermove', e => {
+    if (!refDrag || e.pointerId !== refDrag.id) return;
+    const dx = e.clientX - refDrag.sx, dy = e.clientY - refDrag.sy;
+    if (!refMoved && Math.hypot(dx, dy) < 5) return;  // a small wobble isn't a drag
+    refMoved = true; ref.classList.add('moving');
+    ref.style.right = 'auto';
+    ref.style.left = refDrag.x + dx + 'px'; ref.style.top = refDrag.y + dy + 'px';
+    refClamp();
+  });
+  const refUp = e => { if (refDrag && e.pointerId === refDrag.id) { refDrag = null; ref.classList.remove('moving'); } };
+  ref.addEventListener('pointerup', refUp);
+  ref.addEventListener('pointercancel', refUp);
+  const refSize = document.getElementById('refSize');
+  function setRefBig(big) {
+    ref.classList.toggle('big', big);
+    refSize.textContent = big ? '−' : '+';
+    const label = big ? 'Shrink picture' : 'Enlarge picture';
+    refSize.title = label; refSize.setAttribute('aria-label', label);
+  }
+  refSize.addEventListener('click', () => setRefBig(!ref.classList.contains('big')));
+  ref.addEventListener('transitionend', refClamp);  // growing near an edge pulls it back in
+  addEventListener('resize', refClamp);
   document.getElementById('refHide').addEventListener('click', () => { ref.hidden = true; document.getElementById('refShow').hidden = false; });
-  document.getElementById('refShow').addEventListener('click', () => { ref.hidden = false; ref.classList.remove('big'); document.getElementById('refShow').hidden = true; });
+  document.getElementById('refShow').addEventListener('click', () => { ref.hidden = false; setRefBig(false); document.getElementById('refShow').hidden = true; });
 
   // keep state across reloads when hosted somewhere that offers it; harmless elsewhere
   window.claude?.hot?.snapshot?.(() => ({ preset: +sel.value, st, group, anchored, view, rot: rotBox.checked, vb, photo }));
   function start(d) {
     if (d && d.st && d.anchored && PUZZLES[d.preset] && d.st.length === PUZZLES[d.preset].pieces.length) load(d.preset, d);
-    else load(0);
+    else {
+      const want = new URLSearchParams(location.search).get('puzzle');
+      const idx = PUZZLES.findIndex(p => p.slug === want);
+      load(idx >= 0 ? idx : 0);
+    }
   }
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 })();

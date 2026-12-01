@@ -1,8 +1,6 @@
 """Regenerate docs/gallery.png — a contact sheet of outline/fill/style combos."""
 import colorsys
 
-import cairosvg
-
 from facetpuzzles.mesh import build_puzzle
 
 COMBOS = [
@@ -16,15 +14,24 @@ COMBOS = [
     ("triangle", "hexagons", "straight", "jigsaw", 30),
     ("rectangle", "hexagons", "jigsaw", "jigsaw", 48),
 ]
+SEED = 5  # every gallery puzzle uses this seed; scripts/build_table.py --demo builds the same nine
 CELL, COLS, LABEL = 360, 3, 56
 
 
+def piece_colour(j: int) -> str:
+    """Gallery palette: golden-ratio hue steps, so neighbouring piece numbers differ. Shared with build_table.py."""
+    r, g, b = colorsys.hls_to_rgb((j * 0.618) % 1, 0.62, 0.45)
+    return f"#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}"
+
+
 def main(path="docs/gallery.png"):
+    import cairosvg  # only needed to draw the PNG
+
     rows = (len(COMBOS) + COLS - 1) // COLS
     W, H = CELL * COLS, (CELL + LABEL) * rows
     parts = [f'<rect width="{W}" height="{H}" fill="#f4f1ea"/>']
     for idx, (sh, f, o, i, n) in enumerate(COMBOS):
-        pz = build_puzzle(sh, n, f, o, i, seed=5)
+        pz = build_puzzle(sh, n, f, o, i, seed=SEED)
         x0, y0, x1, y1 = pz.bbox
         k = (CELL - 40) / max(x1 - x0, y1 - y0)
         gx, gy = (idx % COLS) * CELL, (idx // COLS) * (CELL + LABEL)
@@ -32,9 +39,8 @@ def main(path="docs/gallery.png"):
         cy = gy + 20 + (CELL - 40 - (y1 - y0) * k) / 2
         parts.append(f'<g transform="translate({cx - x0 * k:.2f},{cy - y0 * k:.2f}) scale({k:.4f})">')
         for j, ol in enumerate(pz.outlines):
-            r, g, b = colorsys.hls_to_rgb((j * 0.618) % 1, 0.62, 0.45)
             d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in ol) + " Z"
-            parts.append(f'<path d="{d}" fill="#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}" '
+            parts.append(f'<path d="{d}" fill="{piece_colour(j)}" '
                          f'stroke="#222" stroke-width="{0.9 / k:.2f}" stroke-linejoin="round"/>')
         parts.append("</g>")
         for line, (txt, size, col) in enumerate([(f"{sh} · {f} fill · {n} pc", 15, "#222"),

@@ -2,9 +2,9 @@
 
 Generate puzzles you can print, cut, or 3D print. Pick an outline, pick what the pieces are cut from, pick straight or jigsaw for the edge and for the cuts, pick a piece count. Same seed + same settings = same puzzle, every time.
 
-**[Play the demo in your browser →](https://markpernotto.github.io/facet-puzzles/)** Five small puzzles, drag-and-snap, works on phones.
+**[Play these puzzles in your browser →](https://markpernotto.github.io/facet-puzzles/)** Drag-and-snap, works on phones.
 
-![gallery](docs/gallery.png)
+[![gallery](docs/gallery.png)](https://markpernotto.github.io/facet-puzzles/)
 
 ## The four knobs
 
@@ -57,7 +57,7 @@ For each puzzle, in `out/`:
 ```bash
 pip install -e .
 python scripts/build_table.py --open    # all puzzles, including 300/500/1000 pieces
-python scripts/build_table.py --demo    # the small solo demo -> docs/index.html (what's online)
+python scripts/build_table.py --demo    # the gallery puzzles, solo only -> docs/index.html (what's online)
 ```
 
 Edit `PRESETS` in `scripts/build_table.py` to bake in different puzzles.
